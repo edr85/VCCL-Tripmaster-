@@ -1,0 +1,242 @@
+﻿<!DOCTYPE html>
+<html lang="it">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+   <title>Regularity Heritage Manager</title>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+   <style id="theme-style">
+       :root { --bg: #050505; --panel: #1a1a1a; --accent: #ff8c00; --text: #ff8c00; --btn-bg: #222; --font: 'Courier New'; --border: #333; }
+   </style>
+   <style>
+       body { background-color: var(--bg); color: var(--text); font-family: var(--font), serif; display: flex; flex-direction: column; align-items: center; min-height: 100vh; margin: 0; padding: 10px; text-transform: uppercase; overflow: hidden; transition: all 0.4s ease; }
+       .dashboard { background: var(--panel); padding: 1rem; border-radius: 15px; border: 3px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,0.6); text-align: center; width: 100%; max-width: 480px; position: relative; height: 95vh; display: flex; flex-direction: column; }
+
+       /* Selettore Temi */
+       .theme-selector { display: flex; gap: 8px; margin-bottom: 12px; justify-content: center; background: rgba(0,0,0,0.2); padding: 5px; border-radius: 20px; }
+       .theme-dot { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
+
+       .display { font-size: 3.8rem; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); margin: 5px 0; }
+       .info-bar { display: flex; justify-content: space-between; font-size: 0.7rem; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+       .stats-bar { display: flex; justify-content: space-around; background: rgba(0,0,0,0.1); padding: 5px; font-size: 0.75rem; border: 1px solid var(--border); margin: 5px 0; }
+
+       .report-container { flex-grow: 1; overflow-y: auto; background: rgba(0,0,0,0.05); border: 1px solid var(--border); margin-bottom: 10px; border-radius: 5px; }
+       table { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
+       th { border-bottom: 2px solid var(--accent); padding: 6px; position: sticky; top: 0; background: var(--panel); }
+       td { padding: 5px; border-bottom: 1px solid var(--border); text-align: center; }
+
+       .setup-section { background: rgba(0,0,0,0.05); padding: 8px; border: 1px solid var(--border); font-size: 0.7rem; text-align: left; border-radius: 5px; }
+       input { background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid var(--border); padding: 4px; font-family: inherit; }
+
+       .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 5px; }
+       button { background: var(--btn-bg); color: var(--text); border: 1px solid var(--accent); padding: 8px; font-family: inherit; cursor: pointer; font-weight: bold; border-radius: 4px; }
+       .btn-start { grid-column: span 3; background: #a00; color: #fff; border-color: #fff; font-size: 1.2rem; }
+       .btn-start.waiting { background: #060; animation: blink 1s infinite; }
+
+       .precision-trigger { position: absolute; bottom: 15px; right: 15px; width: 100px; height: 100px; border-radius: 50%; background: var(--accent); color: white; border: 3px solid #fff; font-weight: bold; font-family: var(--font); z-index: 100; box-shadow: 0 5px 15px rgba(0,0,0,0.4); text-shadow: 1px 1px 2px #000; }
+       @keyframes blink { 50% { opacity: 0.6; } }
+   </style>
+</head>
+<body>
+
+   <div class="dashboard">
+       <div class="theme-selector">
+           <div class="theme-dot" style="background:#ff8c00" onclick="setTheme('e36')" title="BMW E36"></div>
+           <div class="theme-dot" style="background:#fdf5e6" onclick="setTheme('heuer')" title="Heuer Vintage"></div>
+           <div class="theme-dot" style="background:#c0c0c0" onclick="setTheme('mg')" title="MG 30s"></div>
+           <div class="theme-dot" style="background:#d21404" onclick="setTheme('alfa')" title="Alfa 60s"></div>
+           <div class="theme-dot" style="background:#00ffff" onclick="setTheme('modern')" title="Modern"></div>
+       </div>
+
+       <div class="info-bar">
+           <span id="evNameDisp">EVENTO: ---</span>
+           <span id="lapDisp">GIRO: 1/--</span>
+       </div>
+
+       <div class="display" id="display">00.00</div>
+       <div id="statusMsg" style="height:1.2rem; font-weight:bold;">PRONTO</div>
+
+       <div class="stats-bar">
+           <span>MEDIA: <b id="avgErr">0.000</b>s</span>
+           <span>BEST: <b id="bestErr">---</b></span>
+       </div>
+
+       <div class="report-container">
+           <table id="resultsTable">
+               <thead><tr><th>G</th><th>PROVA</th><th>TGT</th><th>REA</th><th>SCA</th></tr></thead>
+               <tbody id="reportTableBody"></tbody>
+           </table>
+       </div>
+
+       <div class="setup-section" id="setup">
+           <input type="text" id="evName" placeholder="NOME CAMPIONATO" style="width: 95%;">
+           <div style="display:flex; justify-content:space-between; margin-top:4px;">
+               GIRI: <input type="number" id="totalLaps" value="1" style="width:35px;">
+               <button onclick="saveConfig()" style="font-size:0.5rem; padding: 2px 5px;">SALVA CONFIG</button>
+           </div>
+           <div style="display:flex; gap:3px; margin-top:4px;">
+               <input type="text" id="tName" placeholder="NOME PROVA" style="flex:2;">
+               <input type="number" id="tTime" placeholder="SEC" style="flex:1;">
+               <button onclick="addTrial()" style="padding: 2px 8px;">ADD</button>
+           </div>
+       </div>
+
+       <div class="controls">
+           <button onclick="exportToExcel()">XLS</button>
+           <button onclick="exportToPDF()">PDF</button>
+           <button onclick="location.reload()" style="color:#fff; background:#444;">RESET</button>
+           <button id="mainBtn" class="btn-start" onclick="handleMain()">START</button>
+       </div>
+
+       <button class="precision-trigger" onclick="checkPrecision()">CHECK</button>
+   </div>
+
+   <script>
+       const themes = {
+           e36: { bg: '#050505', panel: '#1a1a1a', accent: '#ff8c00', text: '#ff8c00', btn: '#222', font: 'Courier New', border: '#333' },
+           heuer: { bg: '#dcdcdc', panel: '#fdf5e6', accent: '#d21404', text: '#1a1a1a', btn: '#ccc', font: 'Verdana', border: '#888' },
+           mg: { bg: '#707070', panel: 'linear-gradient(145deg, #c0c0c0, #808080)', accent: '#222', text: '#111', btn: '#999', font: 'Garamond', border: '#444' },
+           alfa: { bg: '#0a0a0a', panel: '#111', accent: '#d21404', text: '#eee', btn: '#333', font: 'Tahoma', border: '#d21404' },
+           modern: { bg: '#001a1a', panel: '#002b2b', accent: '#00ffff', text: '#fff', btn: '#004d4d', font: 'Arial', border: '#00ffff' }
+       };
+
+       function setTheme(themeKey) {
+           const t = themes[themeKey];
+           document.getElementById('theme-style').innerHTML = `
+               :root {
+                   --bg: ${t.bg}; --panel: ${t.panel}; --accent: ${t.accent};
+                   --text: ${t.text}; --btn-bg: ${t.btn}; --font: ${t.font}; --border: ${t.border};
+               }`;
+           localStorage.setItem('selected_theme', themeKey);
+       }
+
+       let trials = [], currentTrialIdx = 0, currentLap = 1, timerInterval, countdownInterval, startTime, elapsedTime = 0, state = "IDLE", hasChecked = false, allErrors = [];
+       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+       window.onload = () => {
+           const savedTheme = localStorage.getItem('selected_theme') || 'e36';
+           setTheme(savedTheme);
+           const saved = localStorage.getItem('e36_config');
+           if (saved) {
+               const c = JSON.parse(saved);
+               trials = c.trials || [];
+               document.getElementById("evName").value = c.evName || "";
+               document.getElementById("totalLaps").value = c.totalLaps || 1;
+           }
+       };
+
+       function beep(freq, dur) {
+           const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+           o.connect(g); g.connect(audioCtx.destination);
+           o.frequency.value = freq; g.gain.value = 0.1;
+           o.start(); setTimeout(() => o.stop(), dur);
+       }
+
+       function speak(text) {
+           beep(880, 50); window.speechSynthesis.cancel();
+           const m = new SpeechSynthesisUtterance(text);
+           m.lang = 'it-IT'; m.rate = 2.3; window.speechSynthesis.speak(m);
+       }
+
+       function addTrial() {
+           const n = document.getElementById("tName").value || `P${trials.length + 1}`;
+           const t = parseFloat(document.getElementById("tTime").value);
+           if (t > 0) { trials.push({n, t}); document.getElementById("tName").value = ""; document.getElementById("tTime").value = ""; }
+       }
+
+       function saveConfig() {
+           localStorage.setItem('e36_config', JSON.stringify({
+               evName: document.getElementById("evName").value,
+               totalLaps: document.getElementById("totalLaps").value,
+               trials: trials
+           }));
+           alert("CONFIGURAZIONE SALVATA");
+       }
+
+       function handleMain() {
+           if (trials.length === 0) return;
+           if (state === "IDLE" || state === "WAIT_LAP") {
+               document.getElementById("setup").style.display = "none";
+               document.getElementById("evNameDisp").innerText = document.getElementById("evName").value || "GARA";
+               state = "COUNTDOWN"; updateUI(); startSequence();
+           }
+       }
+
+       function startSequence() {
+           document.getElementById("lapDisp").innerText = `GIRO: ${currentLap}/${document.getElementById("totalLaps").value}`;
+           let c = 5;
+           countdownInterval = setInterval(() => {
+               if (c > 0) { document.getElementById("statusMsg").innerText = `${trials[currentTrialIdx].n} VIA IN ${c}`; beep(440, 100); c--; }
+               else { clearInterval(countdownInterval); beep(1320, 400); startTimer(); }
+           }, 1000);
+       }
+
+       function startTimer() {
+           state = "RUNNING"; hasChecked = false; updateUI();
+           startTime = Date.now(); let lastS = -1; const tgt = trials[currentTrialIdx].t;
+           timerInterval = setInterval(() => {
+               elapsedTime = Date.now() - startTime;
+               const sec = elapsedTime / 1000; const rem = Math.ceil(tgt - sec);
+               if (rem <= tgt && rem > 0 && rem !== lastS) { speak(rem.toString()); lastS = rem; }
+               document.getElementById("display").innerText = sec.toFixed(2);
+               if (sec >= tgt + 0.5) { clearInterval(timerInterval); if (!hasChecked) record(tgt * 1000, 0, true); next(); }
+           }, 10);
+       }
+
+       function checkPrecision() {
+           if (state !== "RUNNING" || hasChecked) return;
+           hasChecked = true; record(trials[currentTrialIdx].t * 1000, elapsedTime, false);
+       }
+
+       function record(tMs, cMs, missed) {
+           const diff = missed ? null : (cMs - tMs) / 1000;
+           const msg = document.getElementById("statusMsg");
+           if (!missed) {
+               allErrors.push(Math.abs(diff));
+               msg.innerText = (diff >= 0 ? "+" : "") + diff.toFixed(3) + "s";
+               updateStats();
+           } else { msg.innerText = "MISSED"; }
+           const row = document.getElementById("reportTableBody").insertRow(0);
+           row.innerHTML = `<td>${currentLap}</td><td>${trials[currentTrialIdx].n}</td><td>${(tMs/1000).toFixed(1)}</td><td>${missed ? '-' : (cMs/1000).toFixed(2)}</td><td>${missed ? 'ERR' : (diff>=0?'+':'')+diff.toFixed(3)}</td>`;
+       }
+
+       function updateStats() {
+           const avg = allErrors.reduce((a, b) => a + b, 0) / allErrors.length;
+           document.getElementById("avgErr").innerText = avg.toFixed(3);
+           document.getElementById("bestErr").innerText = Math.min(...allErrors).toFixed(3);
+       }
+
+       function next() {
+           currentTrialIdx++;
+           if (currentTrialIdx >= trials.length) {
+               currentTrialIdx = 0; currentLap++;
+               if (currentLap <= parseInt(document.getElementById("totalLaps").value)) { state = "WAIT_LAP"; updateUI(); speak("Giro concluso"); }
+               else { state = "END"; updateUI(); speak("Sessione terminata"); }
+           } else { setTimeout(startSequence, 2500); }
+       }
+
+       function updateUI() {
+           const b = document.getElementById("mainBtn");
+           b.innerText = state === "WAIT_LAP" ? `GIRO ${currentLap}` : (state === "END" ? "FINITO" : "START");
+           b.className = "btn-start " + (state === "WAIT_LAP" ? "waiting" : "");
+           b.disabled = (state === "COUNTDOWN" || state === "RUNNING");
+       }
+
+       function exportToExcel() {
+           let csv = "Giro,Prova,Target,Reale,Scarto\n";
+           document.querySelectorAll("#reportTableBody tr").forEach(tr => { csv += Array.from(tr.cells).map(td => td.innerText).join(",") + "\n"; });
+           const blob = new Blob([csv], { type: 'text/csv' });
+           const a = document.createElement('a'); a.href = window.URL.createObjectURL(blob); a.download = 'report.csv'; a.click();
+       }
+
+       async function exportToPDF() {
+           const { jsPDF } = window.jspdf; const doc = new jsPDF();
+           doc.text(`REPORT: ${document.getElementById("evNameDisp").innerText}`, 14, 15);
+           doc.autoTable({ html: '#resultsTable', startY: 25 });
+           doc.save('report.pdf');
+       }
+   </script>
+</body>
+</html>
+
